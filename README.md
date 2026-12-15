@@ -2,6 +2,9 @@
 
 A Claude Code skill that ranks the open PRs waiting on you, reviews them in isolated git worktrees with headless Claude runs, and can post the review to GitHub. It includes a browser dashboard.
 
+> [!WARNING]
+> This project was written entirely by AI and has not been reviewed by a human. Use it at your own risk.
+
 ## Install
 
 ```bash
