@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PR Reviews</title>
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/marked@12.0.2/marked.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/dompurify@3.1.6/dist/purify.min.js"></script>
+<style>
+:root {
+  --bg: #f6f7f9; --panel: #fff; --text: #1b1f24; --muted: #646d78; --border: #dfe3e8; --hover: #f0f3f6;
+  --accent: #0f62fe; --accent-text: #fff; --ok: #198038; --warn: #b28600; --bad: #da1e28; --chip: #eef1f5;
+  --sel: #e5edff;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #121417; --panel: #1b1e23; --text: #e6e9ed; --muted: #98a1ac; --border: #2d323a; --hover: #23272e;
+    --accent: #4589ff; --accent-text: #fff; --ok: #42be65; --warn: #f1c21b; --bad: #fa4d56; --chip: #262b33;
+    --sel: #1c2a45;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; }
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+header { position: sticky; top: 0; z-index: 5; background: var(--panel); border-bottom: 1px solid var(--border); padding: 10px 16px; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
+h1 { font-size: 15px; margin: 0 6px 0 0; }
+input[type=search], select { background: var(--bg); color: var(--text); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; font: inherit; }
+input[type=search] { width: 220px; }
+label.toggle { display: inline-flex; gap: 5px; align-items: center; color: var(--muted); cursor: pointer; }
+button { font: inherit; border: 1px solid var(--border); background: var(--panel); color: var(--text); border-radius: 6px; padding: 5px 10px; cursor: pointer; }
+button:hover:not(:disabled) { background: var(--hover); }
+button:disabled { opacity: .5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+button.primary:hover:not(:disabled) { filter: brightness(1.1); background: var(--accent); }
+button.small { padding: 2px 8px; font-size: 12px; }
+button.danger { color: var(--bad); }
+.spacer { flex: 1; }
+.muted { color: var(--muted); }
+main { padding: 12px 16px 40px; display: grid; gap: 16px; }
+section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+section > h2 { font-size: 13px; margin: 0; padding: 10px 12px; border-bottom: 1px solid var(--border); display: flex; gap: 10px; align-items: center; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; }
+th, td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); white-space: nowrap; vertical-align: middle; }
+th { font-weight: 600; color: var(--muted); font-size: 12px; cursor: pointer; user-select: none; position: relative; }
+th.nosort { cursor: default; }
+th .arrow { font-size: 10px; margin-left: 2px; }
+tbody tr:hover { background: var(--hover); }
+tbody tr.selected { background: var(--sel); }
+tbody tr.dim td:not(.status) { opacity: .6; }
+td.title { white-space: normal; min-width: 260px; max-width: 520px; }
+td.num { text-align: right; font-variant-numeric: tabular-nums; }
+.score { display: inline-block; min-width: 32px; text-align: center; border-radius: 10px; padding: 0 6px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.chip { display: inline-block; background: var(--chip); border-radius: 10px; padding: 0 7px; margin-right: 3px; font-size: 11px; color: var(--muted); }
+.chip.req { color: var(--accent); }
+.chip.rr { color: var(--warn); }
+.dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+.dot.pass { background: var(--ok); } .dot.fail { background: var(--bad); } .dot.pending { background: var(--warn); }
+.size { display: inline-flex; gap: 4px; align-items: center; font-variant-numeric: tabular-nums; }
+.add { color: var(--ok); } .del { color: var(--bad); }
+.badge { display: inline-flex; gap: 4px; align-items: center; border-radius: 10px; padding: 1px 8px; font-size: 12px; border: 1px solid var(--border); }
+.badge.running, .badge.preparing, .badge.queued { color: var(--warn); }
+.badge.done { color: var(--ok); }
+.badge.failed, .badge.interrupted { color: var(--bad); }
+.badge.cancelled { color: var(--muted); }
+.v-approve { color: var(--ok); } .v-comment { color: var(--warn); } .v-request-changes { color: var(--bad); }
+.spin { width: 9px; height: 9px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.err { color: var(--bad); padding: 8px 12px; white-space: pre-wrap; }
+.empty { padding: 16px 12px; color: var(--muted); }
+aside { position: fixed; top: 0; right: 0; bottom: 0; width: min(860px, 100vw); background: var(--panel); border-left: 1px solid var(--border); box-shadow: -8px 0 24px rgba(0,0,0,.15); z-index: 10; display: flex; flex-direction: column; transform: translateX(100%); transition: transform .18s ease; }
+aside.open { transform: none; }
+aside .bar { padding: 10px 16px; border-bottom: 1px solid var(--border); display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+aside .bar .drawer-head { flex-basis: 100%; display: flex; gap: 12px; align-items: flex-start; }
+aside .bar h3 { margin: 4px 0 0; font-size: 14px; flex: 1; }
+button.icon { border: none; background: none; font-size: 24px; line-height: 1; width: 32px; height: 32px; padding: 0; border-radius: 6px; color: var(--muted); flex-shrink: 0; }
+button.icon:hover { background: var(--hover); color: var(--text); }
+aside .body { overflow: auto; padding: 4px 24px 32px; }
+.report { font-size: 14px; line-height: 1.6; }
+.report h2 { font-size: 16px; margin: 22px 0 8px; border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.report code { background: var(--chip); padding: 1px 4px; border-radius: 4px; font-size: 12.5px; }
+.report pre { background: var(--chip); padding: 10px; border-radius: 6px; overflow: auto; }
+.report pre code { background: none; padding: 0; }
+.report a.ref-diff code { color: var(--accent); border-bottom: 1px solid currentColor; }
+.report a.ref-file code { color: var(--muted); border-bottom: 1px dashed currentColor; }
+.report a.ref-diff:hover, .report a.ref-file:hover { text-decoration: none; }.cmd { font-family: ui-monospace, Menlo, monospace; font-size: 12px; background: var(--chip); padding: 3px 8px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 520px; }
+.toast { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 8px 14px; border-radius: 6px; z-index: 20; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.toast.show { opacity: 1; }
+@media (max-width: 640px) { input[type=search] { width: 100%; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PR Reviews</h1>
+  <input type="search" id="q" placeholder="Filter title, author, repo#…">
+  <select id="repo"><option value="">All repos</option></select>
+  <label class="toggle"><input type="checkbox" id="hideBots" checked> Hide bots</label>
+  <label class="toggle"><input type="checkbox" id="showHidden"> Drafts &amp; stale</label>
+  <span class="spacer"></span>
+  <span class="muted" id="fetched"></span>
+  <button id="refresh">Refresh</button>
+</header>
+<main>
+  <section>
+    <h2>
+      <span id="prCount">Open PRs</span>
+      <span class="spacer"></span>
+      <span class="muted" id="selCount"></span>
+      <select id="effort" title="Review depth">
+        <option value="low">low: blocking only</option>
+        <option value="medium" selected>medium</option>
+        <option value="high">high: include unconfirmed</option>
+      </select>
+      <button class="primary" id="reviewSel" disabled>Review selected</button>
+    </h2>
+    <div id="prErr"></div>
+    <div class="scroll"><table id="prs"></table></div>
+  </section>
+  <section>
+    <h2>Reviews <span class="spacer"></span><span class="muted" id="jobSummary"></span></h2>
+    <div class="scroll"><table id="jobs"></table></div>
+  </section>
+</main>
+<aside id="drawer">
+  <div class="bar" id="drawerBar"></div>
+  <div class="body"><div class="report" id="report"></div></div>
+</aside>
+<div class="toast" id="toast"></div>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const ACTIVE = new Set(['queued', 'preparing', 'running']);
+const state = { prs: [], jobs: [], selected: new Set(), sort: { key: 'score', dir: -1 }, openJob: null };
+
+function load(key, fallback) { try { return JSON.parse(localStorage.getItem(key)) ?? fallback; } catch { return fallback; } }
+function save(key, v) { try { localStorage.setItem(key, JSON.stringify(v)); } catch {} }
+
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.classList.add('show');
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove('show'), 2600);
+}
+
+async function api(path, opts = {}) {
+  const res = await fetch(path, { ...opts, headers: { 'Content-Type': 'application/json', ...(opts.headers || {}) } });
+  const type = res.headers.get('content-type') || '';
+  const body = type.includes('json') ? await res.json() : await res.text();
+  if (!res.ok) throw new Error(body?.error || res.statusText);
+  return body;
+}
+
+function age(iso) {
+  const h = (Date.now() - Date.parse(iso)) / 3.6e6;
+  if (h < 1) return `${Math.max(1, Math.round(h * 60))}m`;
+  if (h < 24) return `${Math.round(h)}h`;
+  const d = h / 24;
+  return d < 60 ? `${Math.round(d)}d` : `${Math.round(d / 30)}mo`;
+}
+function modelName(id) {
+  const m = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-|$)/.exec(id || '');
+  return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? `.${m[3]}` : ''}` : (id || '');
+}
+function modelCell(models) {
+  if (!models?.length) return '<span class="muted">unknown</span>';
+  const extra = models.length > 1 ? ` <span class="muted">+${models.length - 1}</span>` : '';
+  return `<span title="${esc(models.join(', '))}">${esc(modelName(models[0]))}${extra}</span>`;
+}
+
+function scoreColor(s) {
+  const t = Math.max(0, Math.min(1, (s + 20) / 100));
+  return `color-mix(in oklab, var(--accent) ${Math.round(t * 85)}%, var(--chip))`;
+}
+
+const latestJob = (key) => state.jobs.find((j) => j.key === key);
+
+function statusCell(pr) {
+  const job = latestJob(pr.key);
+  if (!job) return `<button class="small" data-review="${esc(pr.key)}">Review</button>`;
+  if (ACTIVE.has(job.status)) return `<span class="badge ${job.status}"><span class="spin"></span>${job.status}</span>`;
+  const outdated = job.status === 'done' && job.headRefOid && job.headRefOid !== pr.headRefOid;
+  const label = job.status === 'done' ? (job.verdict ?? 'done').replace('-', ' ') : job.status;
+  return `<a href="#" class="badge ${job.status} v-${esc(job.verdict)}" data-open="${esc(job.id)}">${esc(label)}</a>`
+    + (outdated ? ` <span class="chip rr" title="new commits since this review">outdated</span>` : '')
+    + ` <button class="small" data-review="${esc(pr.key)}" title="Run another review">↻</button>`;
+}
+
+const COLS = [
+  { key: 'sel', label: '', nosort: true },
+  { key: 'score', label: 'Score' },
+  { key: 'key', label: 'PR' },
+  { key: 'title', label: 'Title' },
+  { key: 'author', label: 'Author' },
+  { key: 'lines', label: 'Size' },
+  { key: 'ci', label: 'CI' },
+  { key: 'approvals', label: 'Appr' },
+  { key: 'createdAt', label: 'Age', dir: 1 },
+  { key: 'tags', label: 'Tags', nosort: true },
+  { key: 'status', label: 'Review', nosort: true },
+];
+
+function visiblePrs() {
+  const q = $('q').value.trim().toLowerCase();
+  const repo = $('repo').value;
+  const { key, dir } = state.sort;
+  return state.prs
+    .filter((p) => $('showHidden').checked || !p.hidden)
+    .filter((p) => !$('hideBots').checked || !p.bot)
+    .filter((p) => !repo || p.repo === repo)
+    .filter((p) => !q || `${p.key} ${p.title} ${p.author}`.toLowerCase().includes(q))
+    .sort((a, b) => {
+      const av = a[key], bv = b[key];
+      const c = typeof av === 'number' ? av - bv : String(av).localeCompare(String(bv));
+      return c * dir || b.score - a.score;
+    });
+}
+
+function renderPrs() {
+  const rows = visiblePrs();
+  const { key, dir } = state.sort;
+  const head = COLS.map((c) => c.key === 'sel'
+    ? `<th class="nosort"><input type="checkbox" id="selAll" title="Select all visible"></th>`
+    : `<th class="${c.nosort ? 'nosort' : ''}" data-sort="${c.nosort ? '' : c.key}">${c.label}${key === c.key ? `<span class="arrow">${dir > 0 ? '▲' : '▼'}</span>` : ''}</th>`).join('');
+  const body = rows.map((p) => {
+    const sel = state.selected.has(p.key);
+    const tags = p.tags.map((t) => `<span class="chip ${t.startsWith('req') ? 'req' : t === 're-review' || t === 'replied' ? 'rr' : ''}">${esc(t)}</span>`).join('');
+    return `<tr class="${sel ? 'selected' : ''} ${p.hidden || p.bot ? 'dim' : ''}" data-key="${esc(p.key)}">
+      <td><input type="checkbox" data-sel="${esc(p.key)}" ${sel ? 'checked' : ''}></td>
+      <td><span class="score" style="background:${scoreColor(p.score)}">${p.score}</span></td>
+      <td><a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.key)}</a></td>
+      <td class="title">${esc(p.title)}</td>
+      <td class="muted">${esc(p.author)}</td>
+      <td><span class="size"><span class="add">+${p.additions}</span><span class="del">-${p.deletions}</span><span class="muted">${p.changedFiles}f</span></span></td>
+      <td title="${esc(p.ci)}"><span class="dot ${esc(p.ci)}"></span></td>
+      <td class="num">${p.approvals}</td>
+      <td class="muted" title="${esc(p.createdAt)}">${age(p.createdAt)}</td>
+      <td>${tags}</td>
+      <td class="status">${statusCell(p)}</td>
+    </tr>`;
+  }).join('');
+  $('prs').innerHTML = `<thead><tr>${head}</tr></thead><tbody>${body || `<tr><td colspan="${COLS.length}" class="empty">No PRs match.</td></tr>`}</tbody>`;
+  $('prCount').textContent = `Open PRs (${rows.length} of ${state.prs.length})`;
+  const selAll = $('selAll');
+  const visibleSel = rows.filter((p) => state.selected.has(p.key)).length;
+  selAll.checked = rows.length > 0 && visibleSel === rows.length;
+  selAll.indeterminate = visibleSel > 0 && visibleSel < rows.length;
+  $('selCount').textContent = state.selected.size ? `${state.selected.size} selected` : '';
+  $('reviewSel').disabled = !state.selected.size;
+}
+
+function renderJobs() {
+  const active = state.jobs.filter((j) => ACTIVE.has(j.status)).length;
+  $('jobSummary').textContent = `${active} in progress · ${state.jobs.length} total`;
+  if (!state.jobs.length) { $('jobs').innerHTML = `<tbody><tr><td class="empty">No reviews yet. Select PRs above and click Review selected.</td></tr></tbody>`; return; }
+  $('jobs').innerHTML = `<thead><tr><th class="nosort">PR</th><th class="nosort">Title</th><th class="nosort">Status</th><th class="nosort">Findings</th><th class="nosort">Model</th><th class="nosort">Effort</th><th class="nosort">Started</th><th class="nosort"></th></tr></thead><tbody>`
+    + state.jobs.map((j) => {
+      const c = j.counts;
+      const fu = c && j.followUpOf ? `<span class="v-approve">${c.fixed ?? 0} fixed</span> · <span class="v-request-changes">${c.stillOpen ?? 0} still open</span><br>` : '';
+      const findings = c ? fu + `<span class="v-request-changes">${c.blocking ?? 0} blocking</span> · <span class="v-comment">${c.shouldFix ?? 0} should-fix</span>${c.preExisting ? ` · <span class="muted" title="real issues the PR didn't introduce">${c.preExisting} pre-existing</span>` : ''} · <span class="muted">${c.nits ?? 0} nit</span>` : '';
+      const status = ACTIVE.has(j.status)
+        ? `<span class="badge ${j.status}"><span class="spin"></span>${j.status}</span>`
+        : `<span class="badge ${j.status}">${j.status}</span>${j.verdict ? ` <b class="v-${esc(j.verdict)}">${esc(j.verdict.replace('-', ' '))}</b>` : ''}`;
+      const actions = ACTIVE.has(j.status)
+        ? `<button class="small danger" data-cancel="${esc(j.id)}">Cancel</button>`
+        : `<button class="small" data-open="${esc(j.id)}">Open</button>`;
+      return `<tr>
+        <td><a href="${esc(j.url || '#')}" target="_blank" rel="noopener">${esc(j.key)}</a></td>
+        <td class="title">${esc(j.title || '')}${j.followUpOf ? ` <span class="chip rr" title="compared against the previous review of ${esc(j.followUpOfHead?.slice(0, 10))}">follow-up${j.forcePushed ? ', force-pushed' : ''}</span>` : ''}${j.discussion?.unresolved ? ` <span class="chip" title="unresolved review threads when reviewed">${j.discussion.unresolved} open thread${j.discussion.unresolved === 1 ? '' : 's'}</span>` : ''}${j.error ? `<div class="v-request-changes">${esc(j.error.slice(0, 200))}</div>` : ''}</td>
+        <td>${status}</td><td>${findings}</td><td>${modelCell(j.models)}</td><td class="muted">${esc(j.effort)}</td>
+        <td class="muted" title="${esc(j.createdAt)}">${age(j.createdAt)} ago</td>
+        <td>${actions}</td></tr>`;
+    }).join('') + '</tbody>';
+}
+
+function render() { renderPrs(); renderJobs(); if (state.openJob) renderDrawerBar(); }
+
+async function loadPrs(refresh) {
+  $('refresh').disabled = true;
+  try {
+    const data = await api(`/api/prs${refresh ? '?refresh=1' : ''}`);
+    state.prs = data.prs;
+    $('prErr').innerHTML = data.errors.map((e) => `<div class="err">${esc(e)}</div>`).join('');
+    $('fetched').textContent = `updated ${new Date(data.fetchedAt).toLocaleTimeString()}`;
+    const repos = [...new Set(state.prs.map((p) => p.repo))].sort();
+    const cur = $('repo').value;
+    $('repo').innerHTML = `<option value="">All repos</option>` + repos.map((r) => `<option ${r === cur ? 'selected' : ''}>${esc(r)}</option>`).join('');
+    const keys = new Set(state.prs.map((p) => p.key));
+    for (const k of state.selected) if (!keys.has(k)) state.selected.delete(k);
+    render();
+  } catch (e) {
+    $('prErr').innerHTML = `<div class="err">${esc(e.message)}</div>`;
+  } finally { $('refresh').disabled = false; }
+}
+
+async function loadJobs() {
+  try {
+    const prevDone = new Set(state.jobs.filter((j) => !ACTIVE.has(j.status)).map((j) => j.id));
+    state.jobs = await api('/api/reviews');
+    const newlyDone = state.jobs.filter((j) => j.status === 'done' && !prevDone.has(j.id) && loadJobs.primed);
+    for (const j of newlyDone) toast(`${j.key} review done: ${j.verdict ?? 'see report'}`);
+    loadJobs.primed = true;
+    render();
+  } catch {}
+  clearTimeout(loadJobs.timer);
+  loadJobs.timer = setTimeout(loadJobs, state.jobs.some((j) => ACTIVE.has(j.status)) ? 3000 : 15000);
+}
+
+async function review(keys) {
+  const items = keys.map((k) => state.prs.find((p) => p.key === k)).filter(Boolean).map((p) => ({ host: p.host, repo: p.repo, number: p.number }));
+  const { started, errors } = await api('/api/reviews', { method: 'POST', body: JSON.stringify({ items, effort: $('effort').value }) });
+  for (const k of keys) state.selected.delete(k);
+  toast(`${started.length} review${started.length === 1 ? '' : 's'} queued${errors.length ? `, ${errors.length} skipped` : ''}`);
+  if (errors.length) alert(errors.join('\n'));
+  loadJobs();
+}
+
+function renderDrawerBar() {
+  const j = state.jobs.find((x) => x.id === state.openJob);
+  if (!j) return;
+  const resume = `cd ${j.worktree} && claude --resume ${j.sessionId}`;
+  $('drawerBar').innerHTML = `
+    <div class="drawer-head"><h3>${esc(j.key)} · ${esc(j.title || '')}</h3><button class="icon" id="closeDrawer" title="Close (Esc)" aria-label="Close">×</button></div>
+    <span class="badge ${j.status}">${j.status}</span>
+    ${j.verdict ? `<b class="v-${esc(j.verdict)}">${esc(j.verdict.replace('-', ' '))}</b>` : ''}
+    ${j.models?.length ? `<span class="muted">${modelCell(j.models)} · ${esc(j.effort)}</span>` : ''}
+    <a href="${esc(j.url || '#')}" target="_blank" rel="noopener">Open PR</a>
+    <span class="spacer"></span>
+    ${j.status === 'done' || j.status === 'failed' ? `<span class="cmd" title="${esc(resume)}">${esc(resume)}</span><button class="small primary" data-copy="${esc(resume)}">Copy resume cmd</button>` : ''}
+    <button class="small" data-cleanup="${esc(j.id)}" ${j.cleanedUp ? 'disabled' : ''}>${j.cleanedUp ? 'Worktree removed' : 'Remove worktree'}</button>
+    <button class="small danger" data-delete="${esc(j.id)}">Delete</button>`;
+}
+
+async function openJob(id) {
+  state.openJob = id;
+  const j = state.jobs.find((x) => x.id === id);
+  renderDrawerBar();
+  $('drawer').classList.add('open');
+  if (j?.status !== 'done') { $('report').innerHTML = j?.error ? `<pre>${esc(j.error)}</pre>` : '<p class="muted">No report.</p>'; return; }
+  try {
+    const md = await api(`/api/reviews/${encodeURIComponent(id)}/report`);
+    $('report').innerHTML = DOMPurify.sanitize(marked.parse(md));
+    for (const a of $('report').querySelectorAll('a')) {
+      a.target = '_blank'; a.rel = 'noopener';
+      if (a.title.startsWith('Open in PR diff')) a.classList.add('ref-diff');
+      else if (a.title.startsWith('Open file at PR head')) a.classList.add('ref-file');
+    }  } catch (e) { $('report').innerHTML = `<div class="err">${esc(e.message)}</div>`; }
+}
+
+function closeDrawer() { state.openJob = null; $('drawer').classList.remove('open'); }
+
+document.addEventListener('click', async (e) => {
+  const t = e.target.closest('[data-review],[data-open],[data-cancel],[data-copy],[data-cleanup],[data-delete],[data-sort],#closeDrawer,#reviewSel,#refresh');
+  if (!t) return;
+  try {
+    if (t.dataset.review) await review([t.dataset.review]);
+    else if (t.dataset.open) { e.preventDefault(); await openJob(t.dataset.open); }
+    else if (t.dataset.cancel) { await api(`/api/reviews/${encodeURIComponent(t.dataset.cancel)}/cancel`, { method: 'POST' }); loadJobs(); }
+    else if (t.dataset.copy) { await navigator.clipboard.writeText(t.dataset.copy); toast('Copied. Paste in a terminal to continue this review with Claude.'); }
+    else if (t.dataset.cleanup) { await api(`/api/reviews/${encodeURIComponent(t.dataset.cleanup)}/cleanup`, { method: 'POST' }); toast('Worktree removed'); await loadJobs(); }
+    else if (t.dataset.delete) { if (confirm('Delete this review and its report?')) { await api(`/api/reviews/${encodeURIComponent(t.dataset.delete)}`, { method: 'DELETE' }); closeDrawer(); loadJobs(); } }
+    else if (t.dataset.sort) {
+      const col = COLS.find((c) => c.key === t.dataset.sort);
+      state.sort = state.sort.key === col.key ? { key: col.key, dir: -state.sort.dir } : { key: col.key, dir: col.dir ?? -1 };
+      save('sort', state.sort); renderPrs();
+    }
+    else if (t.id === 'closeDrawer') closeDrawer();
+    else if (t.id === 'reviewSel') await review([...state.selected]);
+    else if (t.id === 'refresh') await loadPrs(true);
+  } catch (err) { alert(err.message); }
+});
+
+document.addEventListener('change', (e) => {
+  const t = e.target;
+  if (t.dataset.sel) { t.checked ? state.selected.add(t.dataset.sel) : state.selected.delete(t.dataset.sel); renderPrs(); }
+  else if (t.id === 'selAll') { for (const p of visiblePrs()) t.checked ? state.selected.add(p.key) : state.selected.delete(p.key); renderPrs(); }
+  else if (['hideBots', 'showHidden', 'repo', 'effort'].includes(t.id)) { save(t.id, t.type === 'checkbox' ? t.checked : t.value); renderPrs(); }
+});
+$('q').addEventListener('input', renderPrs);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeDrawer(); });
+
+state.sort = load('sort', state.sort);
+for (const id of ['hideBots', 'showHidden']) { const v = load(id, null); if (v !== null) $(id).checked = v; }
+const eff = load('effort', null); if (eff) $('effort').value = eff;
+loadPrs(false);
+loadJobs();
+</script>
+</body>
+</html>
